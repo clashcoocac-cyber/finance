@@ -218,7 +218,7 @@
         <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
             {% include "partials/_stat_card.html" with title="Kirim" amounts=noncash_stats.combined.income pending_amounts=noncash_stats.pending.income tone="positive" %}
             {% include "partials/_stat_card.html" with title="Chiqim" amounts=noncash_stats.combined.expense pending_amounts=noncash_stats.pending.expense tone="negative" %}
-            {% include "partials/_stat_card.html" with title="Qoldiq" amounts=noncash_stats.combined.diff pending_amounts=noncash_stats.pending.diff tone="neutral" %}
+            {% include "partials/_stat_card.html" with title="Qoldiq" amounts=noncash_stats.combined.diff opening_amounts=noncash_stats.opening.combined pending_amounts=noncash_stats.pending.diff tone="neutral" %}
         </div>
     </section>
 
@@ -228,7 +228,7 @@
         <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
             {% include "partials/_stat_card.html" with title="Umumiy kirim" amounts=all_stats.combined.income pending_amounts=all_stats.pending.income tone="positive" %}
             {% include "partials/_stat_card.html" with title="Umumiy chiqim" amounts=all_stats.combined.expense pending_amounts=all_stats.pending.expense tone="negative" %}
-            {% include "partials/_stat_card.html" with title="Umumiy qoldiq" amounts=all_stats.combined.diff pending_amounts=all_stats.pending.diff tone="neutral" %}
+            {% include "partials/_stat_card.html" with title="Umumiy qoldiq" amounts=all_stats.combined.diff opening_amounts=all_stats.opening.combined pending_amounts=all_stats.pending.diff tone="neutral" %}
         </div>
     </section>
 </div>

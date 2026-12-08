@@ -210,7 +210,14 @@ class StatTypes(models.TextChoices):
     BALANCE = 'diff', 'Qoldiq'
 
 class Stat(models.Model):
+    """The boss's manual correction; `default_*` is subtracted from the real total.
+
+    Income and expense corrections belong to one `month` (its first day). The
+    balance correction has no month: the balance runs on from month to month,
+    so one correction shifts all of it.
+    """
     type = models.CharField(max_length=10, choices=StatTypes.choices)
+    month = models.DateField(null=True, blank=True)
 
     total_uzs = models.DecimalField(max_digits=15, decimal_places=2, default=0)
     total_usd = models.DecimalField(max_digits=15, decimal_places=2, default=0)
@@ -221,3 +228,8 @@ class Stat(models.Model):
     default_usd = models.DecimalField(max_digits=15, decimal_places=2, default=0)
     default_rub = models.DecimalField(max_digits=15, decimal_places=2, default=0)
     default_eur = models.DecimalField(max_digits=15, decimal_places=2, default=0)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=['type', 'month'], name='unique_stat_per_type_and_month'),
+        ]

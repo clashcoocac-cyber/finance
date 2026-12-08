@@ -17,9 +17,9 @@ from finance.forms import ExpenseForm, TransactionFrom, IncomeForm
 from finance.models import User, Company, Category
 from finance.models import DailyReport, CLICKS
 from finance.mixins import BossRequiredMixin, CashierRequiredMixin, OperatorRequiredMixin
-from finance.models import Transaction, Stat
+from finance.models import Transaction, Stat, StatTypes
 from finance.models import _recalc_report as recalc_report
-from finance.views.helpers import preserve_filters, raw_confirmed_totals, date_param
+from finance.views.helpers import preserve_filters, confirmed_totals, date_param
 
 
 class OperatorTransactionsView(LoginRequiredMixin, OperatorRequiredMixin, View):
@@ -284,10 +284,26 @@ class ChangeStatView(LoginRequiredMixin, BossRequiredMixin, View):
             messages.error(request, "Summa noto'g'ri kiritilgan.")
             return redirect(self.success_url)
 
-        stat, _ = Stat.objects.get_or_create(type=stat_type)
-        data = raw_confirmed_totals()[stat_type]
+        # The boss edits the figure shown for the period on the page, so the
+        # correction has to be worked out against that same period.
+        today = timezone.localdate()
+        date_from = date.fromisoformat(
+            date_param(request.POST.get('from'), today.replace(day=1).isoformat()))
+        date_to = date.fromisoformat(date_param(request.POST.get('to'), today.isoformat()))
+
+        month = None
+        if stat_type != StatTypes.BALANCE:
+            month = date_from.replace(day=1)
+            if date_from != month or date_to.replace(day=1) != month:
+                messages.error(request, "Kirim va chiqimni faqat bitta oy uchun tahrirlash mumkin.")
+                return redirect(preserve_filters(request, str(self.success_url)))
+
+        stat, _ = Stat.objects.get_or_create(type=stat_type, month=month)
+        shown = confirmed_totals(date_from, date_to)[stat_type]
         for cur, value in totals.items():
-            setattr(stat, f'default_{cur}', (data[f'total_{cur}'] or 0) - value)
+            # shown = real total - corrections, so move this one by the gap
+            gap = shown[f'total_{cur}'] - value
+            setattr(stat, f'default_{cur}', getattr(stat, f'default_{cur}') + gap)
         stat.save()
         messages.success(request, "Statistika yangilandi.")
-        return redirect(self.success_url)
+        return redirect(preserve_filters(request, str(self.success_url)))

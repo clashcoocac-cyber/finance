@@ -163,55 +163,9 @@ class FinancePageView(LoginRequiredMixin, TemplateView):
         date_from = datetime.strptime(context['from'], '%Y-%m-%d').date()
         date_to = datetime.strptime(context['to'], '%Y-%m-%d').date()
 
-        def _sum(qs, **extra):
-            return qs.filter(**extra).aggregate(
-                usd=Sum('amount_usd'), uzs=Sum('amount_uzs'),
-                rub=Sum('amount_rub'), eur=Sum('amount_eur'),
-            )
-
-        noncash = ['click', 'terminal', 'bank']
-        income_qs = Transaction.objects.filter(date__date__range=(date_from, date_to), type='income')
-        expense_qs = Transaction.objects.filter(date__date__range=(date_from, date_to), type='expense')
-
-        # split by report confirmation state, like the dashboard does
-        noncash_income = _sum(income_qs, report__is_closed=True, payment_type__in=noncash)
-        noncash_expense = _sum(expense_qs, report__is_closed=True, payment_type__in=noncash)
-        noncash_income_pending = _sum(income_qs, report__is_closed=False, payment_type__in=noncash)
-        noncash_expense_pending = _sum(expense_qs, report__is_closed=False, payment_type__in=noncash)
-
-        all_income = _sum(income_qs, report__is_closed=True)
-        all_expense = _sum(expense_qs, report__is_closed=True)
-        all_income_pending = _sum(income_qs, report__is_closed=False)
-        all_expense_pending = _sum(expense_qs, report__is_closed=False)
-
-        cur_keys = ['usd', 'uzs', 'rub', 'eur']
-
-        def _stats(confirmed, pending):
-            stats = {
-                'income': {f'total_{k}': confirmed['income'].get(k) or 0 for k in cur_keys},
-                'expense': {f'total_{k}': confirmed['expense'].get(k) or 0 for k in cur_keys},
-            }
-            stats['diff'] = {f'total_{k}': stats['income'][f'total_{k}'] - stats['expense'][f'total_{k}'] for k in cur_keys}
-            stats['pending'] = {
-                'income': {f'total_{k}': pending['income'].get(k) or 0 for k in cur_keys},
-                'expense': {f'total_{k}': pending['expense'].get(k) or 0 for k in cur_keys},
-            }
-            stats['pending']['diff'] = {f'total_{k}': stats['pending']['income'][f'total_{k}'] - stats['pending']['expense'][f'total_{k}'] for k in cur_keys}
-            # headline numbers include pending, like the dashboard
-            stats['combined'] = {
-                key: {f'total_{k}': stats[key][f'total_{k}'] + stats['pending'][key][f'total_{k}'] for k in cur_keys}
-                for key in ['income', 'expense', 'diff']
-            }
-            return stats
-
-        context['noncash_stats'] = _stats(
-            {'income': noncash_income, 'expense': noncash_expense},
-            {'income': noncash_income_pending, 'expense': noncash_expense_pending},
-        )
-        context['all_stats'] = _stats(
-            {'income': all_income, 'expense': all_expense},
-            {'income': all_income_pending, 'expense': all_expense_pending},
-        )
+        noncash = ('click', 'terminal', 'bank')
+        context['noncash_stats'] = compute_money_stats(date_from, date_to, payment_types=noncash)
+        context['all_stats'] = compute_money_stats(date_from, date_to, payment_types=('cash',) + noncash)
 
         context['income_counterparties'] = Counterparty.objects.filter(is_active=True, group='income')
         context['expense_category_options'] = [

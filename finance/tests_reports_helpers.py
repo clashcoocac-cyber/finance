@@ -152,7 +152,7 @@ class ComputeMoneyStatsSplitTests(ReportsTestMixin, TestCase):
         self.assertEqual(stats['combined']['income']['total_usd'], Decimal('60'))
 
     def test_combined_uses_default_corrected_confirmed(self):
-        Stat.objects.create(type=StatTypes.INCOME, default_uzs=Decimal('10000'))
+        Stat.objects.create(type=StatTypes.INCOME, month=today().replace(day=1), default_uzs=Decimal('10000'))
         stats = compute_money_stats()
         # confirmed = 100000 raw - 10000 default = 90000; combined += 40000 pending
         self.assertEqual(stats['confirmed']['income'].total_uzs, Decimal('90000'))
@@ -170,17 +170,17 @@ class ComputeMoneyStatsCorrectionTests(ReportsTestMixin, TestCase):
         self.make_tx(self.operator, report=closed, type='expense', amount_uzs=Decimal('1200'))
 
     def test_income_total_is_raw_minus_default(self):
-        Stat.objects.create(type=StatTypes.INCOME, default_uzs=Decimal('1000'))
+        Stat.objects.create(type=StatTypes.INCOME, month=today().replace(day=1), default_uzs=Decimal('1000'))
         stats = compute_money_stats()
         self.assertEqual(stats['confirmed']['income'].total_uzs, Decimal('4000'))
 
     def test_expense_total_is_raw_minus_default(self):
-        Stat.objects.create(type=StatTypes.EXPENSE, default_uzs=Decimal('200'))
+        Stat.objects.create(type=StatTypes.EXPENSE, month=today().replace(day=1), default_uzs=Decimal('200'))
         stats = compute_money_stats()
         self.assertEqual(stats['confirmed']['expense'].total_uzs, Decimal('1000'))
 
     def test_repeated_calls_are_idempotent(self):
-        Stat.objects.create(type=StatTypes.INCOME, default_uzs=Decimal('1000'))
+        Stat.objects.create(type=StatTypes.INCOME, month=today().replace(day=1), default_uzs=Decimal('1000'))
         first = compute_money_stats()
         second = compute_money_stats()
         self.assertEqual(
@@ -224,8 +224,8 @@ class ComputeMoneyStatsDiffPrecisionTests(ReportsTestMixin, TestCase):
 
 
 class ComputeMoneyStatsEmptyDbTests(ReportsTestMixin, TestCase):
-    """With an empty database every figure is zero, the Stat rows are
-    auto-created and nothing is None."""
+    """With an empty database every figure is zero, nothing is None and
+    reading the stats writes nothing."""
 
     def test_all_zeros_no_none(self):
         stats = compute_money_stats()
@@ -239,11 +239,9 @@ class ComputeMoneyStatsEmptyDbTests(ReportsTestMixin, TestCase):
                     if branch == 'confirmed':
                         self.assertIsInstance(value, Decimal)
 
-    def test_stat_rows_auto_created(self):
+    def test_reading_stats_writes_nothing(self):
         compute_money_stats()
-        self.assertEqual(Stat.objects.count(), 3)
-        for stat_type in (StatTypes.INCOME, StatTypes.EXPENSE, StatTypes.BALANCE):
-            self.assertTrue(Stat.objects.filter(type=stat_type).exists())
+        self.assertEqual(Stat.objects.count(), 0)
 
 
 class ComputeMoneyStatsDateRangeTests(ReportsTestMixin, TestCase):

@@ -36,64 +36,78 @@ def _aggregate(qs):
     return {k: v if v is not None else Decimal('0') for k, v in result.items()}
 
 
-def _totals_for(is_closed, date_from=None, date_to=None):
-    income_qs = Transaction.objects.filter(type='income', report__is_closed=is_closed, payment_type='cash')
-    expense_qs = Transaction.objects.filter(type='expense', report__is_closed=is_closed, payment_type='cash')
-
-    if date_from and date_to:
-        income_qs = income_qs.filter(date__date__range=(date_from, date_to))
-        expense_qs = expense_qs.filter(date__date__range=(date_from, date_to))
-
-    income = _aggregate(income_qs)
-    expense = _aggregate(expense_qs)
-    diff = {f'total_{cur}': income[f'total_{cur}'] - expense[f'total_{cur}'] for cur in CURRENCIES}
-    return {'income': income, 'expense': expense, 'diff': diff}
+def _combine(first, second, sign=1):
+    """first + sign * second, currency by currency."""
+    return {f'total_{cur}': first[f'total_{cur}'] + sign * second[f'total_{cur}'] for cur in CURRENCIES}
 
 
-def raw_confirmed_totals(date_from=None, date_to=None):
-    return _totals_for(is_closed=True, date_from=date_from, date_to=date_to)
+def _totals_for(is_closed, date_from=None, date_to=None, payment_types=('cash',)):
+    qs = Transaction.objects.filter(report__is_closed=is_closed, payment_type__in=payment_types)
+    if date_from:
+        qs = qs.filter(date__date__gte=date_from)
+    if date_to:
+        qs = qs.filter(date__date__lte=date_to)
+
+    income = _aggregate(qs.filter(type='income'))
+    expense = _aggregate(qs.filter(type='expense'))
+    return {'income': income, 'expense': expense, 'diff': _combine(income, expense, -1)}
 
 
-def raw_pending_totals(date_from=None, date_to=None):
-    return _totals_for(is_closed=False, date_from=date_from, date_to=date_to)
+def _correction(stat_type, date_from=None, date_to=None):
+    """Sum of the manual corrections of the months the period touches. The
+    balance correction has no month and applies to any period."""
+    stats = Stat.objects.filter(type=stat_type)
+    if stat_type == StatTypes.BALANCE:
+        stats = stats.filter(month__isnull=True)
+    else:
+        stats = stats.filter(month__isnull=False)
+        if date_from:
+            stats = stats.filter(month__gte=date_from.replace(day=1))
+        if date_to:
+            stats = stats.filter(month__lte=date_to)
+    result = stats.aggregate(**{f'total_{cur}': Sum(f'default_{cur}') for cur in CURRENCIES})
+    return {k: v if v is not None else Decimal('0') for k, v in result.items()}
 
 
-def compute_money_stats(date_from=None, date_to=None):
-    """Confirmed totals get the manual `Stat.default_*` correction applied
-    (existing boss "edit daily stats" feature); pending totals are always
-    live with no correction — there's nothing to manually fix on money that
-    hasn't been confirmed yet."""
-    raw = raw_confirmed_totals(date_from=date_from, date_to=date_to)
-    pending = raw_pending_totals(date_from=date_from, date_to=date_to)
+def confirmed_totals(date_from=None, date_to=None, payment_types=('cash',)):
+    """Confirmed money with the manual corrections applied. `income` and
+    `expense` cover the period; `diff` is the balance at the end of it,
+    including everything carried over from earlier months. Corrections are
+    made to cash, so they only apply when cash is part of the selection."""
+    period = _totals_for(True, date_from, date_to, payment_types)
+    balance = _totals_for(True, None, date_to, payment_types)['diff']
+    income, expense = period['income'], period['expense']
+    if 'cash' in payment_types:
+        income = _combine(income, _correction(StatTypes.INCOME, date_from, date_to), -1)
+        expense = _combine(expense, _correction(StatTypes.EXPENSE, date_from, date_to), -1)
+        balance = _combine(balance, _correction(StatTypes.INCOME, date_to=date_to), -1)
+        balance = _combine(balance, _correction(StatTypes.EXPENSE, date_to=date_to))
+        balance = _combine(balance, _correction(StatTypes.BALANCE), -1)
+    return {'income': income, 'expense': expense, 'diff': balance}
 
-    inc_stat, _ = Stat.objects.get_or_create(type=StatTypes.INCOME)
-    for cur in CURRENCIES:
-        setattr(inc_stat, f'total_{cur}', raw['income'][f'total_{cur}'] - getattr(inc_stat, f'default_{cur}'))
-    inc_stat.save()
 
-    exp_stat, _ = Stat.objects.get_or_create(type=StatTypes.EXPENSE)
-    for cur in CURRENCIES:
-        setattr(exp_stat, f'total_{cur}', raw['expense'][f'total_{cur}'] - getattr(exp_stat, f'default_{cur}'))
-    exp_stat.save()
+def compute_money_stats(date_from=None, date_to=None, payment_types=('cash',)):
+    """Money figures for the period. Pending totals are always live with no
+    correction — there's nothing to manually fix on money that hasn't been
+    confirmed yet. Like the confirmed one, the pending balance runs from the
+    very beginning, so older unconfirmed money doesn't drop out of it."""
+    confirmed = confirmed_totals(date_from, date_to, payment_types)
+    pending = _totals_for(False, date_from, date_to, payment_types)
+    pending['diff'] = _totals_for(False, None, date_to, payment_types)['diff']
 
-    diff_stat, _ = Stat.objects.get_or_create(type=StatTypes.BALANCE)
-    for cur in CURRENCIES:
-        setattr(diff_stat, f'total_{cur}', raw['diff'][f'total_{cur}'] - getattr(diff_stat, f'default_{cur}'))
-    diff_stat.save()
+    # Confirmed + pending combined, so the headline figure reflects every
+    # recorded amount regardless of confirmation state.
+    combined = {key: _combine(confirmed[key], pending[key]) for key in ('income', 'expense', 'diff')}
 
-    combined = {}
-    for key, stat in (('income', inc_stat), ('expense', exp_stat), ('diff', diff_stat)):
-        combined[key] = {
-            f'total_{cur}': getattr(stat, f'total_{cur}') + pending[key][f'total_{cur}']
-            for cur in CURRENCIES
-        }
+    # Balance at the start of the period: what the cards must add up from.
+    opening = {
+        name: _combine(figures['diff'], _combine(figures['income'], figures['expense'], -1), -1)
+        for name, figures in (('confirmed', confirmed), ('combined', combined))
+    }
 
     return {
-        'confirmed': {'income': inc_stat, 'expense': exp_stat, 'diff': diff_stat},
+        'confirmed': {key: Stat(type=key, **values) for key, values in confirmed.items()},
         'pending': pending,
-        # Confirmed + pending combined, so the headline figure reflects every
-        # recorded amount regardless of confirmation state — the pending
-        # summary line under each stat card shows the part still awaiting
-        # confirmation, but the main number already includes it.
         'combined': combined,
+        'opening': opening,
     }

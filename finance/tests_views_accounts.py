@@ -143,16 +143,9 @@ class FinancePageStatsTests(AccountsTestMixin, TestCase):
             ),
         )
         # confirmed-only slice: 100k income vs 30k cash expense
-        self.assertEqual(
-            all_stats['income'],
-            {'total_usd': Decimal('10'), 'total_uzs': Decimal('100000'),
-             'total_rub': Decimal('0'), 'total_eur': Decimal('0')},
-        )
-        self.assertEqual(
-            all_stats['expense'],
-            {'total_usd': Decimal('0'), 'total_uzs': Decimal('30000'),
-             'total_rub': Decimal('0'), 'total_eur': Decimal('0')},
-        )
+        income, expense = all_stats['confirmed']['income'], all_stats['confirmed']['expense']
+        self.assertEqual((income.total_usd, income.total_uzs), (Decimal('10'), Decimal('100000')))
+        self.assertEqual((expense.total_usd, expense.total_uzs), (Decimal('0'), Decimal('30000')))
         # cash tx is in all but not in noncash combined expense
         self.assertEqual(all_stats['combined']['expense']['total_uzs'], Decimal('50000'))
 

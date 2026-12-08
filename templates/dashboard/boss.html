@@ -39,7 +39,7 @@
             <button type="button" @click="editStat('diff', {{ stats.confirmed.diff.total_uzs|default:0|unlocalize }}, {{ stats.confirmed.diff.total_usd|default:0|unlocalize }}, {{ stats.confirmed.diff.total_rub|default:0|unlocalize }}, {{ stats.confirmed.diff.total_eur|default:0|unlocalize }})" class="finance-stat-edit btn absolute top-3 right-3 z-10 w-8 h-8 rounded-md flex items-center justify-center" style="background: var(--color-surface-muted); color: var(--color-text-muted);" aria-label="Qoldiqni tahrirlash" title="Qoldiqni tahrirlash">
                 <i aria-hidden="true" class="bx bx-edit-alt"></i>
             </button>
-            {% include "partials/_stat_card.html" with title="Qoldiq" amounts=stats.confirmed.diff pending_amounts=stats.pending.diff tone="neutral" %}
+            {% include "partials/_stat_card.html" with title="Qoldiq" amounts=stats.confirmed.diff opening_amounts=stats.opening.confirmed pending_amounts=stats.pending.diff tone="neutral" %}
         </div>
     </div>
 
@@ -163,33 +163,36 @@
         <form method="POST" action="{% url 'change_stat' %}" class="finance-stat-edit-form space-y-4">
             {% csrf_token %}
             <input type="hidden" name="stat_type" :value="statType">
+            <input type="hidden" name="from" value="{{ from }}">
+            <input type="hidden" name="to" value="{{ to }}">
+            <input type="hidden" name="current_qs" value="{{ request.GET.urlencode }}">
 
             <div class="finance-stat-edit-grid grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div class="finance-stat-edit-field">
                     <label for="statTotalUzs">So'm <span>UZS</span></label>
                     <div class="finance-stat-edit-input">
-                        <input id="statTotalUzs" type="number" name="total_uzs" x-model.number="uzs" placeholder="0" class="form-control w-full px-4 py-2.5 rounded-md border text-sm" style="border-color: var(--color-border); background: var(--color-surface); color: var(--color-text);">
+                        <input id="statTotalUzs" type="number" step="0.01" name="total_uzs" x-model.number="uzs" placeholder="0" class="form-control w-full px-4 py-2.5 rounded-md border text-sm" style="border-color: var(--color-border); background: var(--color-surface); color: var(--color-text);">
                         <span>so'm</span>
                     </div>
                 </div>
                 <div class="finance-stat-edit-field">
                     <label for="statTotalUsd">Dollar <span>USD</span></label>
                     <div class="finance-stat-edit-input">
-                        <input id="statTotalUsd" type="number" name="total_usd" x-model.number="usd" placeholder="0" class="form-control w-full px-4 py-2.5 rounded-md border text-sm" style="border-color: var(--color-border); background: var(--color-surface); color: var(--color-text);">
+                        <input id="statTotalUsd" type="number" step="0.01" name="total_usd" x-model.number="usd" placeholder="0" class="form-control w-full px-4 py-2.5 rounded-md border text-sm" style="border-color: var(--color-border); background: var(--color-surface); color: var(--color-text);">
                         <span>$</span>
                     </div>
                 </div>
                 <div class="finance-stat-edit-field">
                     <label for="statTotalRub">Rubl <span>RUB</span></label>
                     <div class="finance-stat-edit-input">
-                        <input id="statTotalRub" type="number" name="total_rub" x-model.number="rub" placeholder="0" class="form-control w-full px-4 py-2.5 rounded-md border text-sm" style="border-color: var(--color-border); background: var(--color-surface); color: var(--color-text);">
+                        <input id="statTotalRub" type="number" step="0.01" name="total_rub" x-model.number="rub" placeholder="0" class="form-control w-full px-4 py-2.5 rounded-md border text-sm" style="border-color: var(--color-border); background: var(--color-surface); color: var(--color-text);">
                         <span>₽</span>
                     </div>
                 </div>
                 <div class="finance-stat-edit-field">
                     <label for="statTotalEur">Yevro <span>EUR</span></label>
                     <div class="finance-stat-edit-input">
-                        <input id="statTotalEur" type="number" name="total_eur" x-model.number="eur" placeholder="0" class="form-control w-full px-4 py-2.5 rounded-md border text-sm" style="border-color: var(--color-border); background: var(--color-surface); color: var(--color-text);">
+                        <input id="statTotalEur" type="number" step="0.01" name="total_eur" x-model.number="eur" placeholder="0" class="form-control w-full px-4 py-2.5 rounded-md border text-sm" style="border-color: var(--color-border); background: var(--color-surface); color: var(--color-text);">
                         <span>€</span>
                     </div>
                 </div>

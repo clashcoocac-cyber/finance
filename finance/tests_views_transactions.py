@@ -656,7 +656,7 @@ class TransactionListTests(TestCase):
 
 
 class ChangeStatViewTests(TestCase):
-    """Boss manual stat correction: default_* = raw confirmed - posted."""
+    """Boss manual stat correction: default_* = what was shown - posted."""
 
     def setUp(self):
         self.url = reverse('change_stat')
@@ -695,14 +695,14 @@ class ChangeStatViewTests(TestCase):
         self.assertEqual(stats['confirmed']['income'].total_uzs, Decimal('400'))
         self.assertEqual(stats['confirmed']['income'].total_usd, Decimal('4'))
 
-    def test_each_stat_type_independent(self):
-        # raw confirmed: income 1000 uzs, expense 0 -> diff 1000
+    def test_balance_is_corrected_on_top_of_income_and_expense(self):
+        # corrected income 100 - corrected expense 50 -> balance 50 before its own correction
         self.client.post(self.url, {'stat_type': 'income', 'total_uzs': '100'})
         self.client.post(self.url, {'stat_type': 'expense', 'total_uzs': '50'})
         self.client.post(self.url, {'stat_type': 'diff', 'total_uzs': '25'})
         self.assertEqual(Stat.objects.get(type=StatTypes.INCOME).default_uzs, Decimal('900'))
         self.assertEqual(Stat.objects.get(type=StatTypes.EXPENSE).default_uzs, Decimal('-50'))
-        self.assertEqual(Stat.objects.get(type=StatTypes.BALANCE).default_uzs, Decimal('975'))
+        self.assertEqual(Stat.objects.get(type=StatTypes.BALANCE).default_uzs, Decimal('25'))
 
     def test_decimal_input_kept_to_cents(self):
         response = self.client.post(self.url, {'stat_type': 'income', 'total_uzs': '123.45'})

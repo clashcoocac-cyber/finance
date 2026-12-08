@@ -1,7 +1,8 @@
 {% load custom_filters %}
 {% comment %}
 Headline totals card. Params: title, amounts (total_uzs/usd/rub/eur), tone,
-optional pending_amounts, optional status (shown when there is no pending block).
+optional pending_amounts, optional opening_amounts (balance carried into the
+period), optional status (shown when there is no pending block).
 The boss dashboard overlays an edit button top-right, so the header keeps that
 corner clear.
 {% endcomment %}
@@ -18,6 +19,16 @@ corner clear.
         </div>
 
         {% include "partials/_money_grid.html" with uzs=amounts.total_uzs usd=amounts.total_usd rub=amounts.total_rub eur=amounts.total_eur tone=tone %}
+
+        {% with opening_line=opening_amounts|pending_summary %}
+        {% if opening_line %}
+        <div class="finance-money-card-foot">
+            <i aria-hidden="true" class="bx bx-history"></i>
+            <span class="finance-money-card-foot-label">Davr boshiga</span>
+            <span class="finance-money-card-foot-value money">{{ opening_line }}</span>
+        </div>
+        {% endif %}
+        {% endwith %}
 
         {% if pending_amounts %}
         {% with pending_line=pending_amounts|pending_summary %}
